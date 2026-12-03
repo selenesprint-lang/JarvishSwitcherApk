@@ -22,7 +22,7 @@ import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import java.io.InputStream
+import java.io.File
 
 class ScreenCaptureService : Service() {
 
@@ -63,7 +63,9 @@ class ScreenCaptureService : Service() {
         startForegroundSafely()
 
         if (!OpenCVLoader.initLocal()) Log.e(TAG, "OpenCV init gagal")
-        loadTemplateFromAssets()
+        
+        // BACA GAMBAR DARI GALERI HP (YANG DISIMPAN OLEH MainActivity)
+        loadTemplateFromLocal()
         
         worker = HandlerThread("cap-worker").also { it.start() }
         handler = Handler(worker!!.looper)
@@ -71,7 +73,7 @@ class ScreenCaptureService : Service() {
 
     private fun startForegroundSafely() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Jarvish Auto Switcher AKTIF")
+            .setContentTitle("Jarvish AKTIF")
             .setContentText("Mencari simbol centang...")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true).build()
@@ -161,8 +163,6 @@ class ScreenCaptureService : Service() {
                     val cx = (mmr.maxLoc.x + resizedTmpl.cols() / 2.0).toFloat()
                     val cy = (mmr.maxLoc.y + resizedTmpl.rows() / 2.0).toFloat()
                     
-                    Log.d(TAG, "✅ CENTANG DITEMUKAN! Skala: $scale, Akurasi: ${mmr.maxVal}")
-                    
                     val intent = Intent(MLBBService.ACTION_CHECK_DETECTED).apply {
                         setPackage(packageName)
                         putExtra("x", cx)
@@ -182,22 +182,24 @@ class ScreenCaptureService : Service() {
         result.release()
     }
 
-    private fun loadTemplateFromAssets() {
+    private fun loadTemplateFromLocal() {
         try {
-            val inputStream: InputStream = assets.open("template.png")
-            val bmp = BitmapFactory.decodeStream(inputStream)
-            inputStream.close()
-
-            if (bmp != null) {
-                val rgba = Mat()
-                Utils.bitmapToMat(bmp, rgba)
-                val gray = Mat()
-                Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
-                originalTemplate = gray
-                Log.d(TAG, "Template berhasil dimuat")
+            val f = File(filesDir, "my_template.png")
+            if (f.exists()) {
+                val bmp = BitmapFactory.decodeFile(f.absolutePath)
+                if (bmp != null) {
+                    val rgba = Mat()
+                    Utils.bitmapToMat(bmp, rgba)
+                    val gray = Mat()
+                    Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+                    originalTemplate = gray
+                    Log.d(TAG, "Template berhasil dimuat dari HP")
+                }
+            } else {
+                Log.e(TAG, "Gambar template belum dipilih di aplikasi!")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "FATAL: Gagal memuat template.png", e)
+            Log.e(TAG, "Gagal memuat template", e)
         }
     }
 
