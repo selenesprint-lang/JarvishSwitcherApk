@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -25,6 +26,20 @@ class MainActivity : AppCompatActivity() {
     private var currentSelectedPackages = mutableListOf<String>()
 
     private val requestNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    // Memilih gambar dari galeri
+    private val pickTemplate = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri ?: return@registerForActivityResult
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val f = File(filesDir, "my_template.png")
+                f.outputStream().use { input.copyTo(it) }
+                Toast.makeText(this, "Gambar centang berhasil disimpan!", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal simpan gambar", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val requestProjection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -58,6 +73,10 @@ class MainActivity : AppCompatActivity() {
             currentSelectedPackages = savedPkgs.split(",").toMutableList()
         }
 
+        findViewById<Button>(R.id.btnSelectApps).text = "Pilih APK Target (Rotasi)"
+        findViewById<Button>(R.id.btnAccessibility).text = "1. Buka Pengaturan Accessibility"
+        findViewById<Button>(R.id.btnOverlay).text = "2. Izin Display Over Other Apps"
+
         findViewById<Button>(R.id.btnSelectApps).setOnClickListener { showAppSelectionDialog() }
         
         findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
@@ -72,17 +91,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<Button>(R.id.btnSave).text = "3. PILIH GAMBAR CENTANG DARI GALERI"
         findViewById<Button>(R.id.btnSave).setOnClickListener {
-            prefs.edit()
-                .putString("target_packages", currentSelectedPackages.joinToString(","))
-                .putInt("current_apk_index", 0)
-                .apply()
-            Toast.makeText(this, "Konfigurasi APK disimpan", Toast.LENGTH_SHORT).show()
+            pickTemplate.launch("image/*")
         }
 
         btnToggle.setOnClickListener {
             val wantOn = !prefs.getBoolean("service_enabled", false)
             if (wantOn) {
+                if (!File(filesDir, "my_template.png").exists()) {
+                    Toast.makeText(this, "Pilih gambar centang dari galeri dulu!", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 if (currentSelectedPackages.isEmpty()) {
                     Toast.makeText(this, "Pilih minimal 1 APK target!", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
@@ -107,9 +127,9 @@ class MainActivity : AppCompatActivity() {
         btnToggle.text = if (enabled) "STOP" else "START"
         
         tvSelectedApps.text = if (currentSelectedPackages.isEmpty()) {
-            "Belum ada APK yang dipilih."
+            "APK Terpilih: Belum ada."
         } else {
-            "Terpilih (${currentSelectedPackages.size}):\n" + currentSelectedPackages.joinToString("\n") { "• ${getAppName(it)}" }
+            "APK Terpilih (${currentSelectedPackages.size}):\n" + currentSelectedPackages.joinToString("\n") { "• ${getAppName(it)}" }
         }
 
         val isAccessEnabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains(packageName)
@@ -143,7 +163,10 @@ class MainActivity : AppCompatActivity() {
                 if (isChecked && !currentSelectedPackages.contains(pkg)) currentSelectedPackages.add(pkg)
                 else if (!isChecked) currentSelectedPackages.remove(pkg)
             }
-            .setPositiveButton("OK") { _, _ -> updateUI() }
+            .setPositiveButton("OK") { _, _ -> 
+                prefs.edit().putString("target_packages", currentSelectedPackages.joinToString(",")).putInt("current_apk_index", 0).apply()
+                updateUI() 
+            }
             .setNegativeButton("Batal", null)
             .show()
     }
